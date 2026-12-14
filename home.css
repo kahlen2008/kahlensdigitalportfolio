@@ -71,7 +71,7 @@ body.home .nav-toggle span {
 .intro-stage {
     position: absolute;
     inset: 0;
-    background: var(--portal-bg);
+    background: var(--portal-bg, #2563eb);
     display: flex;
     align-items: center;
     justify-content: center;

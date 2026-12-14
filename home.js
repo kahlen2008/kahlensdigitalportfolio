@@ -16,9 +16,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     gsap.registerPlugin(ScrollTrigger);
 
+    // Always start the portal from the face. Left on "auto", the browser restores
+    // the old scroll position on refresh, which can open the page mid-animation
+    // on an all-black screen.
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    window.scrollTo(0, 0);
+    ScrollTrigger.clearScrollMemory('manual');
+
     // ---------- Smooth scrolling (Lenis) ----------
+    let lenis = null;
     if (typeof Lenis !== 'undefined') {
-        const lenis = new Lenis({ lerp: 0.1 });
+        lenis = new Lenis({ lerp: 0.1 });
         lenis.on('scroll', ScrollTrigger.update);
         gsap.ticker.add((time) => lenis.raf(time * 1000));
         gsap.ticker.lagSmoothing(0);
@@ -70,12 +78,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const fullText = '> hello_world.py';
     let typingTimer = null;
     let isTyped = false;
+    let typeStartAt = 1;
+    let typeResetAt = 0;
 
-    if (window.scrollY < 200) {
-        if (kickerEl) kickerEl.textContent = '';
-    } else {
-        isTyped = true;
-    }
+    if (kickerEl) kickerEl.textContent = '';
 
     function startTyping() {
         if (!kickerEl || isTyped) return;
@@ -108,14 +114,16 @@ document.addEventListener('DOMContentLoaded', () => {
         scrollTrigger: {
             trigger: intro,
             start: 'top top',
-            end: () => '+=' + window.innerHeight * 2.5,
+            end: () => '+=' + window.innerHeight * 2,
             pin: true,
             scrub: 1,
             anticipatePin: 1,
+            // Type "> hello_world.py" as soon as the content appears, and clear it
+            // again when scrolling back above that point
             onUpdate: (self) => {
-                if (self.progress < 0.75 && isTyped) {
+                if (self.progress < typeResetAt && isTyped) {
                     resetTyping();
-                } else if (self.progress >= 0.84 && !isTyped) {
+                } else if (self.progress >= typeStartAt && !isTyped) {
                     startTyping();
                 }
             }
@@ -138,7 +146,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 3. dive into the mouth
         .to('#faceWrap', { scale: 30, duration: 1, ease: 'power3.in' }, 1.15)
-        .to('#introStage', { backgroundColor: '#0a0a0a', duration: 0.15 }, 1.95)
+        // Both colours are given so the fade can't remember "transparent" as its start
+        .fromTo('#introStage',
+            { backgroundColor: '#2563eb' },
+            { backgroundColor: '#0a0a0a', duration: 0.15, immediateRender: false },
+            1.95)
 
         // 4. black screen with content
         .to('#revealScreen', { autoAlpha: 1, duration: 0.05 }, 2.1)
@@ -147,4 +159,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 5. small hold before unpinning
         .to({}, { duration: 0.35 });
+
+    const total = tl.duration();
+    typeStartAt = 2.12 / total;
+    typeResetAt = 2.05 / total;
+
+    // Between the mouth filling the screen (~1.8s) and the content fading in
+    // (~2.45s) the whole screen is black. If the scroll stops there, glide on to
+    // the content (or back out when scrolling up).
+    const blackFrom = 1.8 / total;
+    const blackTo = 2.45 / total;
+    const st = tl.scrollTrigger;
+    let snapTimer = null;
+    let lastDirection = 1;
+    let lastY = window.scrollY;
+    const glideTo = (y) => lenis ? lenis.scrollTo(y, { duration: 0.6 }) : window.scrollTo({ top: y, behavior: 'smooth' });
+
+    window.addEventListener('scroll', () => {
+        const y = window.scrollY;
+        if (y !== lastY) lastDirection = y > lastY ? 1 : -1;
+        lastY = y;
+        clearTimeout(snapTimer);
+        snapTimer = setTimeout(() => {
+            const p = st.progress;
+            if (p <= blackFrom || p >= blackTo) return;
+            const target = lastDirection > 0 ? blackTo + 0.02 : blackFrom - 0.06;
+            glideTo(st.start + target * (st.end - st.start));
+        }, 180);
+    }, { passive: true });
 });
